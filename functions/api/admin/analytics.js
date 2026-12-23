@@ -55,7 +55,8 @@ export async function onRequestGet(context) {
   try {
     const now = new Date()
     const until = now.toISOString().split('T')[0]
-    const since = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
+    // 7 days including today: the query returns at most 7, oldest first
+    const since = new Date(now.getTime() - 6 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
 
     const response = await fetch('https://api.cloudflare.com/client/v4/graphql', {
       method: 'POST',

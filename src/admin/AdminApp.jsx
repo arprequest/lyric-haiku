@@ -18,6 +18,7 @@ export default function AdminApp() {
   const [stats, setStats] = useState(null)
   const [analytics, setAnalytics] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState({ stats: false, analytics: false })
 
   // Check authentication on mount
   useEffect(() => {
@@ -49,6 +50,13 @@ export default function AdminApp() {
         fetch('/api/admin/analytics')
       ])
 
+      // Session expired
+      if (statsRes.status === 401) {
+        setAuthenticated(false)
+        return
+      }
+
+      setFailed({ stats: !statsRes.ok, analytics: !analyticsRes.ok })
       if (statsRes.ok) {
         setStats(await statsRes.json())
       }
@@ -57,6 +65,7 @@ export default function AdminApp() {
       }
     } catch (error) {
       console.error('Failed to fetch data:', error)
+      setFailed({ stats: true, analytics: true })
     } finally {
       setLoading(false)
     }
@@ -120,6 +129,10 @@ export default function AdminApp() {
         </div>
       ) : (
         <>
+          {failed.stats && (
+            <p className="admin-error">Couldn't load the site stats, so the numbers below are not real. Try refreshing.</p>
+          )}
+
           {/* Metric Cards */}
           <Grid numItemsSm={2} numItemsLg={4} className="gap-4 mb-6">
             <Card decoration="top" decorationColor="indigo">
@@ -131,11 +144,11 @@ export default function AdminApp() {
               <Metric>{analytics?.totals?.visitors || '—'}</Metric>
             </Card>
             <Card decoration="top" decorationColor="green">
-              <Text>Searches Today</Text>
+              <Text>Searches (24 hours)</Text>
               <Metric>{stats?.events?.searchesToday || 0}</Metric>
             </Card>
             <Card decoration="top" decorationColor="red">
-              <Text>Errors Today</Text>
+              <Text>Errors (24 hours)</Text>
               <Metric>{stats?.events?.errorsToday || 0}</Metric>
             </Card>
           </Grid>
@@ -188,6 +201,10 @@ export default function AdminApp() {
                 <Text className="mt-4 text-amber-600">
                   Configure CF_API_TOKEN and CF_ZONE_ID for traffic data
                 </Text>
+              ) : failed.analytics ? (
+                <Text className="mt-4 text-amber-600">
+                  Cloudflare didn't return traffic data. Check that CF_API_TOKEN is valid and can read analytics.
+                </Text>
               ) : (
                 <Text className="mt-4">No data available</Text>
               )}
@@ -217,17 +234,17 @@ export default function AdminApp() {
             <Card decoration="top" decorationColor="indigo">
               <Text>Permalink Views</Text>
               <Metric>{stats?.content?.permalinkViewsTotal || 0}</Metric>
-              <Text className="mt-1 text-xs text-gray-500">{stats?.content?.permalinkViewsToday || 0} today</Text>
+              <Text className="mt-1 text-xs text-gray-500">{stats?.content?.permalinkViewsToday || 0} in 24 hours</Text>
             </Card>
             <Card decoration="top" decorationColor="blue">
               <Text>Artist Page Views</Text>
               <Metric>{stats?.content?.artistViewsTotal || 0}</Metric>
-              <Text className="mt-1 text-xs text-gray-500">{stats?.content?.artistViewsToday || 0} today</Text>
+              <Text className="mt-1 text-xs text-gray-500">{stats?.content?.artistViewsToday || 0} in 24 hours</Text>
             </Card>
             <Card decoration="top" decorationColor="cyan">
               <Text>OG Image Requests</Text>
               <Metric>{stats?.content?.ogRequestsTotal || 0}</Metric>
-              <Text className="mt-1 text-xs text-gray-500">{stats?.content?.ogRequestsToday || 0} today</Text>
+              <Text className="mt-1 text-xs text-gray-500">{stats?.content?.ogRequestsToday || 0} in 24 hours</Text>
             </Card>
           </Grid>
 

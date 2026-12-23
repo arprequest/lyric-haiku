@@ -2,6 +2,17 @@
 
 import { isAuthenticated } from '../../../lib/adminAuth.js'
 
+const DAY = 24 * 60 * 60 * 1000
+
+/** One row per UTC day, so days with no haikus chart as 0 instead of vanishing. */
+function fillDays(rows, firstDay, count) {
+  const counts = new Map(rows.map(row => [row.day, row.count]))
+  return Array.from({ length: count }, (_, i) => {
+    const day = new Date(firstDay + i * DAY).toISOString().slice(0, 10)
+    return { day, count: counts.get(day) || 0 }
+  })
+}
+
 export async function onRequestGet(context) {
   const { env, request } = context
 
@@ -12,8 +23,8 @@ export async function onRequestGet(context) {
 
   try {
     const now = Date.now()
-    const oneDayAgo = now - 24 * 60 * 60 * 1000
-    const sevenDaysAgo = now - 7 * 24 * 60 * 60 * 1000
+    const oneDayAgo = now - DAY
+    const firstDay = Math.floor(now / DAY) * DAY - 6 * DAY // 7 UTC days, including today
 
     // Run all queries in parallel
     const [
@@ -32,14 +43,14 @@ export async function onRequestGet(context) {
       // Total haikus
       env.DB.prepare('SELECT COUNT(*) as count FROM haikus').first(),
 
-      // Haikus by day (last 7 days)
+      // Haikus by day
       env.DB.prepare(`
         SELECT DATE(created_at/1000, 'unixepoch') as day, COUNT(*) as count
         FROM haikus
-        WHERE created_at > ?
+        WHERE created_at >= ?
         GROUP BY day
         ORDER BY day ASC
-      `).bind(sevenDaysAgo).all(),
+      `).bind(firstDay).all(),
 
       // Top artists
       env.DB.prepare(`
@@ -53,7 +64,7 @@ export async function onRequestGet(context) {
 
       // Top songs
       env.DB.prepare(`
-        SELECT song_title || ' - ' || song_artist as name, COUNT(*) as value
+        SELECT song_title || COALESCE(' - ' || song_artist, '') as name, COUNT(*) as value
         FROM haikus
         WHERE song_title IS NOT NULL
         GROUP BY song_title, song_artist
@@ -79,7 +90,7 @@ export async function onRequestGet(context) {
 
       // Top permalink pages by views
       env.DB.prepare(`
-        SELECT json_extract(data, '$.song_title') || ' - ' || json_extract(data, '$.song_artist') as name,
+        SELECT json_extract(data, '$.song_title') || COALESCE(' - ' || json_extract(data, '$.song_artist'), '') as name,
                COUNT(*) as value
         FROM events
         WHERE type = 'permalink_view'
@@ -99,7 +110,7 @@ export async function onRequestGet(context) {
         LIMIT 10
       `).all(),
 
-      // Today's event counts by type
+      // Last 24 hours of event counts by type
       env.DB.prepare(`
         SELECT type, COUNT(*) as count
         FROM events
@@ -138,7 +149,7 @@ export async function onRequestGet(context) {
     return Response.json({
       haikus: {
         total: totalHaikus?.count || 0,
-        byDay: haikusByDay.results || [],
+        byDay: fillDays(haikusByDay.results || [], firstDay, 7),
         topArtists: topArtists.results || [],
         topSongs: topSongs.results || [],
         exactCount: exactRatio.results?.find(r => r.is_exact === 1)?.count || 0,
