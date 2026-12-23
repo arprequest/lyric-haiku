@@ -11,36 +11,33 @@ import { Resvg, initWasm } from '@resvg/resvg-wasm'
 import layoutModule from '../../node_modules/satori/layout.wasm'
 import resvgModule from '../../node_modules/@resvg/resvg-wasm/index_bg.wasm'
 
-// Module-level cache — reused within the same isolate lifetime
-let wasmReady = false
-let fontRegular = null
-let fontBold = null
-let fontItalic = null
+const FONT_BASE = 'https://fonts.gstatic.com/s/inter/v20/'
+const FONTS = [
+  { file: 'UcCO3FwrK3iLTeHuS_nVMrMxCp50SjIw2boKoduKmMEVuLyfMZg.ttf', weight: 400, style: 'normal' },
+  { file: 'UcCO3FwrK3iLTeHuS_nVMrMxCp50SjIw2boKoduKmMEVuFuYMZg.ttf', weight: 700, style: 'normal' },
+  { file: 'UcCM3FwrK3iLTcvneQg7Ca725JhhKnNqk4j1ebLhAm8SrXTc2dthjQ.ttf', weight: 400, style: 'italic' },
+]
 
-async function ensureReady() {
-  if (wasmReady && fontRegular && fontBold && fontItalic) return
+// Module-level caches, reused within the same isolate lifetime
+let wasmReady = null
+const fontData = new Map()
 
-  await Promise.all([
-    // Initialize satori's layout engine with pre-compiled WASM module
-    initSatori(layoutModule),
-    // Initialize resvg SVG renderer with pre-compiled WASM module
-    initWasm(resvgModule),
-    // Fetch Inter fonts
-    fontRegular
-      ? Promise.resolve()
-      : fetch('https://fonts.gstatic.com/s/inter/v20/UcCO3FwrK3iLTeHuS_nVMrMxCp50SjIw2boKoduKmMEVuLyfMZg.ttf')
-          .then(r => r.arrayBuffer()).then(buf => { fontRegular = buf }),
-    fontBold
-      ? Promise.resolve()
-      : fetch('https://fonts.gstatic.com/s/inter/v20/UcCO3FwrK3iLTeHuS_nVMrMxCp50SjIw2boKoduKmMEVuFuYMZg.ttf')
-          .then(r => r.arrayBuffer()).then(buf => { fontBold = buf }),
-    fontItalic
-      ? Promise.resolve()
-      : fetch('https://fonts.gstatic.com/s/inter/v20/UcCM3FwrK3iLTcvneQg7Ca725JhhKnNqk4j1ebLhAm8SrXTc2dthjQ.ttf')
-          .then(r => r.arrayBuffer()).then(buf => { fontItalic = buf }),
-  ])
+// initWasm() throws if called twice, so requests that arrive together on a
+// cold isolate must share one initialization.
+function initEngines() {
+  wasmReady ??= Promise.all([initSatori(layoutModule), initWasm(resvgModule)])
+  return wasmReady
+}
 
-  wasmReady = true
+// Cache the finished data, not the promise: Workers don't allow one request to
+// wait on another request's fetch.
+async function loadFont({ file, weight, style }) {
+  if (!fontData.has(file)) {
+    const response = await fetch(FONT_BASE + file)
+    if (!response.ok) throw new Error(`Font request failed: ${response.status}`)
+    fontData.set(file, await response.arrayBuffer())
+  }
+  return { name: 'Inter', data: fontData.get(file), weight, style }
 }
 
 export async function onRequestGet(context) {
@@ -56,7 +53,7 @@ export async function onRequestGet(context) {
 
     if (!row) return new Response('Not found', { status: 404 })
 
-    await ensureReady()
+    const [fonts] = await Promise.all([Promise.all(FONTS.map(loadFont)), initEngines()])
 
     const haiku = [row.line1, row.line2, row.line3]
     const songLine = row.song_title
@@ -66,11 +63,7 @@ export async function onRequestGet(context) {
     const svg = await satori(card(haiku, songLine), {
       width: 1200,
       height: 630,
-      fonts: [
-        { name: 'Inter', data: fontRegular, weight: 400, style: 'normal' },
-        { name: 'Inter', data: fontBold,    weight: 700, style: 'normal' },
-        { name: 'Inter', data: fontItalic,  weight: 400, style: 'italic' },
-      ],
+      fonts,
     })
 
     const resvg = new Resvg(svg, { fitTo: { mode: 'width', value: 1200 } })
