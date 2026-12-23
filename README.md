@@ -145,7 +145,9 @@ Access at `/admin` with your configured password.
 - Haikus by day (chart)
 - Top artists and songs
 - Exact vs approximate haiku ratio
-- Traffic stats (requires CF_API_TOKEN)
+- Searches and page views by day
+- Date ranges: 7, 30 or 90 days, or all time
+- Traffic stats (requires CF_API_TOKEN and CF_ZONE_ID). Cloudflare drops old traffic data, so daily totals are copied to the `traffic_days` table when the homepage or dashboard is visited
 - Recent events log
 
 ## License

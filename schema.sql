@@ -30,3 +30,13 @@ CREATE TABLE IF NOT EXISTS rate_limits (
   count INTEGER NOT NULL,
   expires_at INTEGER NOT NULL
 );
+
+-- Daily traffic copied from Cloudflare (also created on first use if missing)
+CREATE TABLE IF NOT EXISTS traffic_days (
+  day TEXT PRIMARY KEY,
+  requests INTEGER NOT NULL,
+  page_views INTEGER NOT NULL,
+  visitors INTEGER NOT NULL,
+  countries TEXT NOT NULL,
+  browsers TEXT NOT NULL
+);

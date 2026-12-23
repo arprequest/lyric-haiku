@@ -1,17 +1,7 @@
-// GET /api/admin/stats - Return D1 database stats
+// GET /api/admin/stats?range=7|30|90|all - Return D1 database stats
 
 import { isAuthenticated } from '../../../lib/adminAuth.js'
-
-const DAY = 24 * 60 * 60 * 1000
-
-/** One row per UTC day, so days with no haikus chart as 0 instead of vanishing. */
-function fillDays(rows, firstDay, count) {
-  const counts = new Map(rows.map(row => [row.day, row.count]))
-  return Array.from({ length: count }, (_, i) => {
-    const day = new Date(firstDay + i * DAY).toISOString().slice(0, 10)
-    return { day, count: counts.get(day) || 0 }
-  })
-}
+import { DAY, listDays, rangeDays, toDay } from '../../../lib/days.js'
 
 export async function onRequestGet(context) {
   const { env, request } = context
@@ -24,12 +14,15 @@ export async function onRequestGet(context) {
   try {
     const now = Date.now()
     const oneDayAgo = now - DAY
-    const firstDay = Math.floor(now / DAY) * DAY - 6 * DAY // 7 UTC days, including today
+    const today = Date.parse(toDay(now))
+    const days = rangeDays(request)
+    const since = days ? today - (days - 1) * DAY : 0
 
     // Run all queries in parallel
     const [
       totalHaikus,
       haikusByDay,
+      eventsByDay,
       topArtists,
       topSongs,
       exactRatio,
@@ -50,7 +43,18 @@ export async function onRequestGet(context) {
         WHERE created_at >= ?
         GROUP BY day
         ORDER BY day ASC
-      `).bind(firstDay).all(),
+      `).bind(since).all(),
+
+      // Searches, and haiku and artist page views, by day
+      env.DB.prepare(`
+        SELECT DATE(created_at/1000, 'unixepoch') as day,
+               SUM(type = 'search') as searches,
+               SUM(type != 'search') as pageViews
+        FROM events
+        WHERE type IN ('search', 'permalink_view', 'artist_view') AND created_at >= ?
+        GROUP BY day
+        ORDER BY day ASC
+      `).bind(since).all(),
 
       // Top artists
       env.DB.prepare(`
@@ -134,6 +138,20 @@ export async function onRequestGet(context) {
       `).all()
     ])
 
+    // One entry per day, so days with nothing chart as 0 instead of vanishing.
+    // All time starts at the first day with any data.
+    const haikusOn = new Map((haikusByDay.results || []).map(row => [row.day, row.count]))
+    const eventsOn = new Map((eventsByDay.results || []).map(row => [row.day, row]))
+    const firstDay = days
+      ? toDay(since)
+      : [...haikusOn.keys(), ...eventsOn.keys(), toDay(now)].sort()[0]
+    const byDay = listDays(firstDay, toDay(now)).map(day => ({
+      day,
+      haikus: haikusOn.get(day) || 0,
+      searches: eventsOn.get(day)?.searches || 0,
+      pageViews: eventsOn.get(day)?.pageViews || 0
+    }))
+
     // Process today's events into a map
     const todayEventMap = {}
     for (const row of todayEvents.results || []) {
@@ -147,9 +165,9 @@ export async function onRequestGet(context) {
     }
 
     return Response.json({
+      byDay,
       haikus: {
         total: totalHaikus?.count || 0,
-        byDay: fillDays(haikusByDay.results || [], firstDay, 7),
         topArtists: topArtists.results || [],
         topSongs: topSongs.results || [],
         exactCount: exactRatio.results?.find(r => r.is_exact === 1)?.count || 0,

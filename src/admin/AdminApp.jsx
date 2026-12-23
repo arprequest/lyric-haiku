@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import {
   Card,
   Metric,
@@ -13,7 +13,17 @@ import {
 import AdminLogin from './AdminLogin'
 import './admin.css'
 
+const RANGES = [
+  { value: '7', label: '7 days' },
+  { value: '30', label: '30 days' },
+  { value: '90', label: '90 days' },
+  { value: 'all', label: 'All time' },
+]
+
 export default function AdminApp() {
+  const [range, setRange] = useState('7')
+  const [refreshing, setRefreshing] = useState(false)
+  const latestFetch = useRef(0)
   const [authenticated, setAuthenticated] = useState(null)
   const [stats, setStats] = useState(null)
   const [analytics, setAnalytics] = useState(null)
@@ -30,7 +40,7 @@ export default function AdminApp() {
     if (authenticated) {
       fetchData()
     }
-  }, [authenticated])
+  }, [authenticated, range])
 
   const checkAuth = async () => {
     try {
@@ -43,12 +53,16 @@ export default function AdminApp() {
   }
 
   const fetchData = async () => {
-    setLoading(true)
+    const fetchId = ++latestFetch.current
+    const isStale = () => fetchId !== latestFetch.current // a newer range was picked
+    setRefreshing(true)
     try {
       const [statsRes, analyticsRes] = await Promise.all([
-        fetch('/api/admin/stats'),
-        fetch('/api/admin/analytics')
+        fetch(`/api/admin/stats?range=${range}`),
+        fetch(`/api/admin/analytics?range=${range}`)
       ])
+
+      if (isStale()) return
 
       // Session expired
       if (statsRes.status === 401) {
@@ -57,17 +71,19 @@ export default function AdminApp() {
       }
 
       setFailed({ stats: !statsRes.ok, analytics: !analyticsRes.ok })
-      if (statsRes.ok) {
-        setStats(await statsRes.json())
-      }
-      if (analyticsRes.ok) {
-        setAnalytics(await analyticsRes.json())
-      }
+      const newStats = statsRes.ok ? await statsRes.json() : null
+      const newAnalytics = analyticsRes.ok ? await analyticsRes.json() : null
+      if (isStale()) return
+      setStats(newStats)
+      setAnalytics(newAnalytics)
     } catch (error) {
       console.error('Failed to fetch data:', error)
-      setFailed({ stats: true, analytics: true })
+      if (!isStale()) setFailed({ stats: true, analytics: true })
     } finally {
-      setLoading(false)
+      if (!isStale()) {
+        setLoading(false)
+        setRefreshing(false)
+      }
     }
   }
 
@@ -76,6 +92,7 @@ export default function AdminApp() {
     setAuthenticated(false)
     setStats(null)
     setAnalytics(null)
+    setLoading(true)
   }
 
   const formatDate = (timestamp) => {
@@ -110,6 +127,8 @@ export default function AdminApp() {
     return <AdminLogin onLogin={() => setAuthenticated(true)} />
   }
 
+  const rangeLabel = RANGES.find(r => r.value === range).label.toLowerCase()
+
   return (
     <div className="admin-dashboard">
       <header className="admin-header">
@@ -133,6 +152,15 @@ export default function AdminApp() {
             <p className="admin-error">Couldn't load the site stats, so the numbers below are not real. Try refreshing.</p>
           )}
 
+          <div className="range-picker" role="group" aria-label="Date range">
+            {RANGES.map(({ value, label }) => (
+              <button key={value} aria-pressed={range === value} onClick={() => setRange(value)}>
+                {label}
+              </button>
+            ))}
+            {refreshing && <span role="status">Updating…</span>}
+          </div>
+
           {/* Metric Cards */}
           <Grid numItemsSm={2} numItemsLg={4} className="gap-4 mb-6">
             <Card decoration="top" decorationColor="indigo">
@@ -140,7 +168,7 @@ export default function AdminApp() {
               <Metric>{stats?.haikus?.total || 0}</Metric>
             </Card>
             <Card decoration="top" decorationColor="blue">
-              <Text>Visitors (7 days)</Text>
+              <Text>Visitors ({rangeLabel})</Text>
               <Metric>{analytics?.totals?.visitors || '—'}</Metric>
             </Card>
             <Card decoration="top" decorationColor="green">
@@ -156,14 +184,15 @@ export default function AdminApp() {
           {/* Charts Row */}
           <Grid numItemsSm={1} numItemsLg={2} className="gap-4 mb-6">
             <Card>
-              <Title>Haikus Created (7 days)</Title>
-              {stats?.haikus?.byDay?.length > 0 ? (
+              <Title>Haikus Created ({rangeLabel})</Title>
+              {stats?.byDay?.length > 0 ? (
                 <AreaChart
                   className="mt-4 h-48"
-                  data={stats.haikus.byDay}
+                  data={stats.byDay}
                   index="day"
-                  categories={['count']}
+                  categories={['haikus']}
                   colors={['indigo']}
+                  allowDecimals={false}
                   showLegend={false}
                 />
               ) : (
@@ -172,7 +201,7 @@ export default function AdminApp() {
             </Card>
 
             <Card>
-              <Title>Top Artists</Title>
+              <Title>Top Artists (all time)</Title>
               {stats?.haikus?.topArtists?.length > 0 ? (
                 <BarList
                   data={stats.haikus.topArtists}
@@ -185,10 +214,40 @@ export default function AdminApp() {
             </Card>
           </Grid>
 
+          {/* Searches & Page Views Row */}
+          <Grid numItemsSm={1} numItemsLg={2} className="gap-4 mb-6">
+            {[
+              { title: 'Searches', category: 'searches', color: 'green' },
+              { title: 'Haiku & Artist Page Views', category: 'pageViews', color: 'violet' },
+            ].map(({ title, category, color }) => (
+              <Card key={category}>
+                <Title>{title} ({rangeLabel})</Title>
+                {stats?.byDay?.length > 0 ? (
+                  <AreaChart
+                    className="mt-4 h-48"
+                    data={stats.byDay}
+                    index="day"
+                    categories={[category]}
+                    colors={[color]}
+                    allowDecimals={false}
+                    showLegend={false}
+                  />
+                ) : (
+                  <Text className="mt-4">No data available</Text>
+                )}
+              </Card>
+            ))}
+          </Grid>
+
           {/* Traffic & Songs Row */}
           <Grid numItemsSm={1} numItemsLg={2} className="gap-4 mb-6">
             <Card>
-              <Title>Traffic (7 days)</Title>
+              <Title>Traffic ({rangeLabel})</Title>
+              {analytics?.syncFailed && analytics.byDay.length > 0 && (
+                <Text className="mt-4 text-amber-600">
+                  Cloudflare didn't return new traffic data, so this is the last saved copy.
+                </Text>
+              )}
               {analytics?.byDay?.length > 0 ? (
                 <AreaChart
                   className="mt-4 h-48"
@@ -201,7 +260,7 @@ export default function AdminApp() {
                 <Text className="mt-4 text-amber-600">
                   Configure CF_API_TOKEN and CF_ZONE_ID for traffic data
                 </Text>
-              ) : failed.analytics ? (
+              ) : failed.analytics || analytics?.syncFailed ? (
                 <Text className="mt-4 text-amber-600">
                   Cloudflare didn't return traffic data. Check that CF_API_TOKEN is valid and can read analytics.
                 </Text>
@@ -211,7 +270,7 @@ export default function AdminApp() {
             </Card>
 
             <Card>
-              <Title>Top Songs</Title>
+              <Title>Top Songs (all time)</Title>
               {stats?.haikus?.topSongs?.length > 0 ? (
                 <BarList
                   data={stats.haikus.topSongs}
@@ -251,7 +310,7 @@ export default function AdminApp() {
           {/* Top Permalink & Artist Pages */}
           <Grid numItemsSm={1} numItemsLg={2} className="gap-4 mb-6">
             <Card>
-              <Title>Top Permalink Pages</Title>
+              <Title>Top Permalink Pages (all time)</Title>
               {stats?.content?.topPermalinks?.length > 0 ? (
                 <BarList
                   data={stats.content.topPermalinks}
@@ -263,7 +322,7 @@ export default function AdminApp() {
               )}
             </Card>
             <Card>
-              <Title>Top Artist Pages</Title>
+              <Title>Top Artist Pages (all time)</Title>
               {stats?.content?.topArtistPages?.length > 0 ? (
                 <BarList
                   data={stats.content.topArtistPages}

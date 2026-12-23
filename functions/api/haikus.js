@@ -2,6 +2,7 @@
 // POST /api/haikus - Save a new haiku
 
 import { rateLimit } from '../../lib/rateLimit.js'
+import { syncTrafficIfDue } from '../../lib/traffic.js'
 
 const isText = (value, max) =>
   typeof value === 'string' && value.trim().length > 0 && value.length <= max
@@ -15,6 +16,9 @@ function isValidHaiku({ id, haiku, song }) {
 
 export async function onRequestGet(context) {
   const { env } = context
+
+  // The homepage calls this, so use it to keep the saved traffic data current
+  context.waitUntil(syncTrafficIfDue(env))
 
   try {
     // Fetch 20 most recent haikus

@@ -1,40 +1,19 @@
-// GET /api/admin/analytics - Fetch Cloudflare Web Analytics
+// GET /api/admin/analytics?range=7|30|90|all - Traffic from Cloudflare, saved in D1
 
 import { isAuthenticated } from '../../../lib/adminAuth.js'
+import { listDays, rangeDays, toDay } from '../../../lib/days.js'
+import { isTrafficConfigured, readTraffic, syncTraffic } from '../../../lib/traffic.js'
 
-const ANALYTICS_QUERY = `
-  query GetZoneAnalytics($zoneTag: String!, $since: String!, $until: String!) {
-    viewer {
-      zones(filter: { zoneTag: $zoneTag }) {
-        dailyData: httpRequests1dGroups(
-          limit: 7
-          filter: { date_geq: $since, date_leq: $until }
-          orderBy: [date_ASC]
-        ) {
-          sum {
-            requests
-            pageViews
-            bytes
-            countryMap {
-              clientCountryName
-              requests
-            }
-            browserMap {
-              uaBrowserFamily
-              pageViews
-            }
-          }
-          uniq {
-            uniques
-          }
-          dimensions {
-            date
-          }
-        }
-      }
-    }
+function topCounts(maps, limit) {
+  const totals = {}
+  for (const map of maps) {
+    for (const [name, count] of Object.entries(map)) totals[name] = (totals[name] || 0) + count
   }
-`
+  return Object.entries(totals)
+    .map(([name, value]) => ({ name, value }))
+    .sort((a, b) => b.value - a.value)
+    .slice(0, limit)
+}
 
 export async function onRequestGet(context) {
   const { env, request } = context
@@ -45,7 +24,7 @@ export async function onRequestGet(context) {
   }
 
   // Check if analytics is configured
-  if (!env.CF_API_TOKEN || !env.CF_ZONE_ID) {
+  if (!isTrafficConfigured(env)) {
     return Response.json({
       configured: false,
       message: 'Cloudflare Analytics not configured. Add CF_API_TOKEN and CF_ZONE_ID environment variables.'
@@ -53,93 +32,36 @@ export async function onRequestGet(context) {
   }
 
   try {
-    const now = new Date()
-    const until = now.toISOString().split('T')[0]
-    // 7 days including today: the query returns at most 7, oldest first
-    const since = new Date(now.getTime() - 6 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
-
-    const response = await fetch('https://api.cloudflare.com/client/v4/graphql', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${env.CF_API_TOKEN}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        query: ANALYTICS_QUERY,
-        variables: {
-          zoneTag: env.CF_ZONE_ID,
-          since,
-          until
-        }
-      })
-    })
-
-    const data = await response.json()
-
-    if (data.errors) {
-      console.error('Analytics API errors:', data.errors)
-      return Response.json({ error: 'Failed to fetch analytics', details: data.errors }, { status: 500 })
+    // If Cloudflare fails, still show what's saved
+    let syncFailed = false
+    try {
+      await syncTraffic(env)
+    } catch (error) {
+      console.error('Traffic sync error:', error)
+      syncFailed = true
     }
 
-    // Extract and format the data
-    const zones = data.data?.viewer?.zones || []
-    const zone = zones[0] || {}
-    const dailyData = zone.dailyData || []
-
-    // Calculate totals
-    let totalRequests = 0
-    let totalPageViews = 0
-    let totalUniques = 0
-    const byDay = []
-
-    for (const day of dailyData.slice(0, 7)) {
-      if (day.dimensions) {
-        totalRequests += day.sum?.requests || 0
-        totalPageViews += day.sum?.pageViews || 0
-        totalUniques += day.uniq?.uniques || 0
-        byDay.push({
-          date: day.dimensions.date,
-          requests: day.sum?.requests || 0,
-          pageViews: day.sum?.pageViews || 0,
-          visitors: day.uniq?.uniques || 0
-        })
-      }
-    }
-
-    // Aggregate country and browser data across all days
-    const countryTotals = {}
-    const browserTotals = {}
-
-    for (const day of dailyData) {
-      for (const c of day.sum?.countryMap || []) {
-        countryTotals[c.clientCountryName] = (countryTotals[c.clientCountryName] || 0) + c.requests
-      }
-      for (const b of day.sum?.browserMap || []) {
-        const name = b.uaBrowserFamily || 'Unknown'
-        browserTotals[name] = (browserTotals[name] || 0) + b.pageViews
-      }
-    }
-
-    const countries = Object.entries(countryTotals)
-      .map(([name, value]) => ({ name, value }))
-      .sort((a, b) => b.value - a.value)
-      .slice(0, 10)
-
-    const browsers = Object.entries(browserTotals)
-      .map(([name, value]) => ({ name, value }))
-      .sort((a, b) => b.value - a.value)
-      .slice(0, 5)
+    const rows = await readTraffic(env, rangeDays(request))
+    const byDate = new Map(rows.map(row => [row.day, row]))
+    const sum = field => rows.reduce((total, row) => total + row[field], 0)
 
     return Response.json({
       configured: true,
+      syncFailed,
       totals: {
-        requests: totalRequests,
-        pageViews: totalPageViews,
-        visitors: totalUniques
+        requests: sum('requests'),
+        pageViews: sum('page_views'),
+        visitors: sum('visitors')
       },
-      byDay,
-      countries,
-      browsers
+      // Days that were never saved are null, which charts as a gap rather than 0
+      byDay: rows.length === 0 ? [] : listDays(rows[0].day, toDay(Date.now())).map(date => ({
+        date,
+        requests: byDate.get(date)?.requests ?? null,
+        pageViews: byDate.get(date)?.page_views ?? null,
+        visitors: byDate.get(date)?.visitors ?? null
+      })),
+      countries: topCounts(rows.map(row => row.countries), 10),
+      browsers: topCounts(rows.map(row => row.browsers), 5)
     })
   } catch (error) {
     console.error('Analytics error:', error)
