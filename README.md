@@ -82,7 +82,7 @@ Set in Cloudflare Pages → Settings → Environment Variables:
 
 | Variable | Required | Description |
 |----------|----------|-------------|
-| `GENIUS_ACCESS_TOKEN` | Yes | Genius API token for lyrics |
+| `GENIUS_API_KEY` | Yes | Genius API token for lyrics |
 | `ADMIN_PASSWORD` | Yes | Admin dashboard password |
 | `CF_API_TOKEN` | No | Cloudflare API token (for analytics) |
 | `CF_ZONE_ID` | No | Cloudflare zone ID (for analytics) |

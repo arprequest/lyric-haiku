@@ -1,5 +1,8 @@
 // GET /haiku/:id - Server-rendered haiku permalink page
 
+import { slugifyArtist } from '../../lib/artistSlug.js'
+import { jsonForScript } from '../../lib/html.js'
+
 export async function onRequestGet(context) {
   const { env, params } = context
   const id = params.id
@@ -36,7 +39,7 @@ export async function onRequestGet(context) {
       ? `https://music.apple.com/search?term=${encodeURIComponent(`${row.song_title} ${row.song_artist}`)}`
       : null
     const artistSlug = row.song_artist
-      ? row.song_artist.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+      ? slugifyArtist(row.song_artist)
       : null
 
     const html = `<!DOCTYPE html>
@@ -70,14 +73,14 @@ export async function onRequestGet(context) {
   {
     "@context": "https://schema.org",
     "@type": "CreativeWork",
-    "name": ${JSON.stringify(title)},
-    "description": ${JSON.stringify(description)},
-    "text": ${JSON.stringify(haiku.join('\n'))},
-    "url": ${JSON.stringify(pageUrl)}${row.song_title ? `,
+    "name": ${jsonForScript(title)},
+    "description": ${jsonForScript(description)},
+    "text": ${jsonForScript(haiku.join('\n'))},
+    "url": ${jsonForScript(pageUrl)}${row.song_title ? `,
     "isBasedOn": {
       "@type": "MusicRecording",
-      "name": ${JSON.stringify(row.song_title)},
-      "byArtist": { "@type": "MusicGroup", "name": ${JSON.stringify(row.song_artist)} }
+      "name": ${jsonForScript(row.song_title)},
+      "byArtist": { "@type": "MusicGroup", "name": ${jsonForScript(row.song_artist)} }
     }` : ''}
   }
   </script>

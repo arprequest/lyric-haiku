@@ -1,5 +1,7 @@
 // GET /sitemap.xml - Dynamic sitemap including all haiku permalink pages
 
+import { slugifyArtist } from '../lib/artistSlug.js'
+
 export async function onRequestGet(context) {
   const { env } = context
 
@@ -16,15 +18,17 @@ export async function onRequestGet(context) {
     for (const row of haikusResult.results) {
       const date = new Date(row.created_at).toISOString().split('T')[0]
       urls.push({
-        loc: `https://lyric-haiku.com/haiku/${row.id}`,
+        loc: `https://lyric-haiku.com/haiku/${encodeURIComponent(row.id)}`,
         lastmod: date,
         priority: '0.7',
         changefreq: 'never'
       })
     }
 
-    for (const row of artistsResult.results) {
-      const slug = row.song_artist.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+    const slugs = new Set(artistsResult.results.map(row => slugifyArtist(row.song_artist)))
+    slugs.delete('') // names with no a-z or 0-9 have no artist page
+
+    for (const slug of slugs) {
       urls.push({
         loc: `https://lyric-haiku.com/artist/${slug}`,
         priority: '0.8',

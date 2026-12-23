@@ -1,10 +1,6 @@
 // POST /api/admin/login - Authenticate admin user
 
-function generateToken() {
-  const array = new Uint8Array(32)
-  crypto.getRandomValues(array)
-  return Array.from(array, b => b.toString(16).padStart(2, '0')).join('')
-}
+import { createSessionToken, isAuthenticated, SESSION_SECONDS } from '../../../lib/adminAuth.js'
 
 export async function onRequestPost(context) {
   const { env, request } = context
@@ -16,11 +12,11 @@ export async function onRequestPost(context) {
       return Response.json({ error: 'Invalid password' }, { status: 401 })
     }
 
-    const token = generateToken()
+    const token = await createSessionToken(env)
 
     return new Response(JSON.stringify({ success: true }), {
       headers: {
-        'Set-Cookie': `admin_session=${token}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=86400`,
+        'Set-Cookie': `admin_session=${token}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${SESSION_SECONDS}`,
         'Content-Type': 'application/json'
       }
     })
@@ -34,10 +30,7 @@ export async function onRequestPost(context) {
 export async function onRequestGet(context) {
   const { env, request } = context
 
-  const cookie = request.headers.get('Cookie') || ''
-  const hasSession = cookie.includes('admin_session=')
-
-  return Response.json({ authenticated: hasSession })
+  return Response.json({ authenticated: await isAuthenticated(request, env) })
 }
 
 // POST /api/admin/login with action=logout - Clear session

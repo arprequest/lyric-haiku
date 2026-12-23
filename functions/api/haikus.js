@@ -1,6 +1,16 @@
 // GET /api/haikus - Fetch community haikus
 // POST /api/haikus - Save a new haiku
 
+const isText = (value, max) =>
+  typeof value === 'string' && value.trim().length > 0 && value.length <= max
+
+function isValidHaiku({ id, haiku, song }) {
+  return typeof id === 'string' && /^[\w-]{1,64}$/.test(id) &&
+    Array.isArray(haiku) && haiku.length === 3 && haiku.every(line => isText(line, 300)) &&
+    (!song?.title || isText(song.title, 300)) &&
+    (!song?.artist || isText(song.artist, 300))
+}
+
 export async function onRequestGet(context) {
   const { env } = context
 
@@ -39,7 +49,7 @@ export async function onRequestPost(context) {
     const { id, haiku, song, isExact } = body
 
     // Validate
-    if (!id || !haiku || !Array.isArray(haiku) || haiku.length !== 3) {
+    if (!isValidHaiku(body)) {
       return Response.json({ error: 'Invalid haiku data' }, { status: 400 })
     }
 

@@ -1,3 +1,13 @@
+// Only fetch Genius pages, so this can't be used as an open proxy
+function isGeniusUrl(value) {
+  try {
+    const { protocol, hostname } = new URL(value)
+    return protocol === 'https:' && (hostname === 'genius.com' || hostname === 'www.genius.com')
+  } catch {
+    return false
+  }
+}
+
 export async function onRequest(context) {
   const { request } = context
   const url = new URL(request.url)
@@ -5,6 +15,13 @@ export async function onRequest(context) {
 
   if (!songUrl) {
     return new Response(JSON.stringify({ error: 'Missing URL parameter' }), {
+      status: 400,
+      headers: { 'Content-Type': 'application/json' }
+    })
+  }
+
+  if (!isGeniusUrl(songUrl)) {
+    return new Response(JSON.stringify({ error: 'URL must be a genius.com page' }), {
       status: 400,
       headers: { 'Content-Type': 'application/json' }
     })

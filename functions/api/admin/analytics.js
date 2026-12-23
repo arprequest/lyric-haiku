@@ -1,9 +1,6 @@
 // GET /api/admin/analytics - Fetch Cloudflare Web Analytics
 
-function isAuthenticated(request) {
-  const cookie = request.headers.get('Cookie') || ''
-  return cookie.includes('admin_session=')
-}
+import { isAuthenticated } from '../../../lib/adminAuth.js'
 
 const ANALYTICS_QUERY = `
   query GetZoneAnalytics($zoneTag: String!, $since: String!, $until: String!) {
@@ -43,7 +40,7 @@ export async function onRequestGet(context) {
   const { env, request } = context
 
   // Check authentication
-  if (!isAuthenticated(request)) {
+  if (!(await isAuthenticated(request, env))) {
     return Response.json({ error: 'Unauthorized' }, { status: 401 })
   }
 

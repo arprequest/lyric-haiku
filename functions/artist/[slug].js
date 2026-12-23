@@ -1,5 +1,8 @@
 // GET /artist/:slug - Server-rendered artist page listing all haikus for that artist
 
+import { matchArtists } from '../../lib/artistSlug.js'
+import { jsonForScript } from '../../lib/html.js'
+
 export async function onRequestGet(context) {
   const { env, params } = context
   const slug = params.slug
@@ -9,16 +12,20 @@ export async function onRequestGet(context) {
   }
 
   try {
-    // Convert slug back to a search pattern (e.g. "taylor-swift" → "taylor swift")
-    const searchName = slug.replace(/-/g, ' ')
+    // Slugs drop punctuation, so they can't be turned back into a name.
+    // Slugify the stored names and compare those instead.
+    const artists = await env.DB.prepare(
+      'SELECT DISTINCT song_artist FROM haikus WHERE song_artist IS NOT NULL'
+    ).all()
+    const names = matchArtists(artists.results.map(row => row.song_artist), slug)
 
     const result = await env.DB.prepare(`
       SELECT id, line1, line2, line3, song_title, song_artist
       FROM haikus
-      WHERE LOWER(song_artist) LIKE LOWER(?)
+      WHERE song_artist IN (SELECT value FROM json_each(?))
       ORDER BY created_at DESC
       LIMIT 100
-    `).bind(`%${searchName}%`).all()
+    `).bind(JSON.stringify(names)).all()
 
     if (!result.results.length) {
       return new Response(notFoundPage(slug), {
@@ -27,8 +34,8 @@ export async function onRequestGet(context) {
       })
     }
 
-    // Use the actual artist name from the first result
-    const artistName = result.results[0].song_artist
+    // Exact matches sort first, so prefer the artist over a joint credit
+    const artistName = names[0]
     const pageUrl = `https://lyric-haiku.com/artist/${slug}`
     const title = `${artistName} Haikus — Lyric Haiku`
     const description = `${result.results.length} haiku${result.results.length !== 1 ? 's' : ''} generated from ${artistName} lyrics. Each poem uses the 5-7-5 syllable pattern.`
@@ -71,9 +78,9 @@ export async function onRequestGet(context) {
   {
     "@context": "https://schema.org",
     "@type": "CollectionPage",
-    "name": ${JSON.stringify(title)},
-    "description": ${JSON.stringify(description)},
-    "url": ${JSON.stringify(pageUrl)}
+    "name": ${jsonForScript(title)},
+    "description": ${jsonForScript(description)},
+    "url": ${jsonForScript(pageUrl)}
   }
   </script>
 

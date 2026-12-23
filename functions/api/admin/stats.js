@@ -1,15 +1,12 @@
 // GET /api/admin/stats - Return D1 database stats
 
-function isAuthenticated(request) {
-  const cookie = request.headers.get('Cookie') || ''
-  return cookie.includes('admin_session=')
-}
+import { isAuthenticated } from '../../../lib/adminAuth.js'
 
 export async function onRequestGet(context) {
   const { env, request } = context
 
   // Check authentication
-  if (!isAuthenticated(request)) {
+  if (!(await isAuthenticated(request, env))) {
     return Response.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
