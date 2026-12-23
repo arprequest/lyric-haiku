@@ -6,15 +6,10 @@
 // (resolved at deploy time by wrangler) produce pre-compiled WebAssembly.Module objects
 // that can be instantiated with WebAssembly.instantiate(module, imports).
 
-import satori, { init as initSatori } from 'satori'
+import satori, { init as initSatori } from 'satori/standalone'
 import { Resvg, initWasm } from '@resvg/resvg-wasm'
-import yogaModule from '../../node_modules/satori/yoga.wasm'
+import layoutModule from '../../node_modules/satori/layout.wasm'
 import resvgModule from '../../node_modules/@resvg/resvg-wasm/index_bg.wasm'
-
-// Required: satori's init() only accepts a pre-compiled WebAssembly.Module
-// when in standalone mode. CF Pages blocks dynamic WASM compilation, so
-// static imports (which produce pre-compiled Modules) are the only option.
-process.env.SATORI_STANDALONE = '1'
 
 // Module-level cache — reused within the same isolate lifetime
 let wasmReady = false
@@ -26,8 +21,8 @@ async function ensureReady() {
   if (wasmReady && fontRegular && fontBold && fontItalic) return
 
   await Promise.all([
-    // Initialize satori's yoga layout engine with pre-compiled WASM module
-    initSatori(yogaModule),
+    // Initialize satori's layout engine with pre-compiled WASM module
+    initSatori(layoutModule),
     // Initialize resvg SVG renderer with pre-compiled WASM module
     initWasm(resvgModule),
     // Fetch Inter fonts
@@ -111,6 +106,7 @@ function card(haiku, songLine) {
       style: {
         display: 'flex',
         flexDirection: 'column',
+        boxSizing: 'border-box',
         width: '1200px',
         height: '630px',
         background: 'linear-gradient(135deg, #0d0d1a 0%, #141428 50%, #0d0d1a 100%)',

@@ -1,17 +1,16 @@
-import React from 'react'
+import React, { lazy, Suspense } from 'react'
 import ReactDOM from 'react-dom/client'
-import { BrowserRouter, Routes, Route } from 'react-router-dom'
 import App from './App'
-import AdminApp from './admin/AdminApp'
 import './App.css'
+
+// Loaded only on /admin, so visitors don't download the dashboard
+const AdminApp = lazy(() => import('./admin/AdminApp'))
+const isAdmin = /^\/admin(\/|$)/i.test(window.location.pathname)
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    <BrowserRouter>
-      <Routes>
-        <Route path="/admin/*" element={<AdminApp />} />
-        <Route path="*" element={<App />} />
-      </Routes>
-    </BrowserRouter>
+    <Suspense fallback={null}>
+      {isAdmin ? <AdminApp /> : <App />}
+    </Suspense>
   </React.StrictMode>
 )

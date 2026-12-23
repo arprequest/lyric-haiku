@@ -1,5 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
-import { gsap } from 'gsap'
+import { useState, useEffect } from 'react'
 import LyricsInput from './components/LyricsInput'
 import HaikuDisplay from './components/HaikuDisplay'
 import HaikuBubbles from './components/HaikuBubbles'
@@ -26,6 +25,7 @@ export default function App() {
   const [isLoadingRandom, setIsLoadingRandom] = useState(false)
   const [selectedSong, setSelectedSong] = useState(null)
   const [view, setView] = useState('input') // 'input' or 'result'
+  const [playIntro, setPlayIntro] = useState(true) // entrance animation, first visit only
 
   // Fetch community haikus on mount
   useEffect(() => {
@@ -86,49 +86,6 @@ export default function App() {
     })
     setView('result')
   }
-
-  // GSAP refs
-  const titleRef = useRef(null)
-  const taglineRef = useRef(null)
-  const inputRef = useRef(null)
-
-  // GSAP entrance animations
-  useEffect(() => {
-    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    if (prefersReducedMotion) return
-
-    const ctx = gsap.context(() => {
-      // Initial state
-      gsap.set([titleRef.current, taglineRef.current, inputRef.current], {
-        opacity: 0,
-        y: 30
-      })
-
-      // Animate in sequence
-      const tl = gsap.timeline({ delay: 0.2 })
-
-      tl.to(titleRef.current, {
-        opacity: 1,
-        y: 0,
-        duration: 0.8,
-        ease: 'power3.out'
-      })
-      .to(taglineRef.current, {
-        opacity: 1,
-        y: 0,
-        duration: 0.6,
-        ease: 'power3.out'
-      }, '-=0.4')
-      .to(inputRef.current, {
-        opacity: 1,
-        y: 0,
-        duration: 0.6,
-        ease: 'power3.out'
-      }, '-=0.3')
-    })
-
-    return () => ctx.revert()
-  }, [])
 
   const handleSearch = async (query) => {
     setIsSearching(true)
@@ -302,6 +259,7 @@ export default function App() {
     setSearchResults([])
     setSelectedSong(null)
     setView('input')
+    setPlayIntro(false)
   }
 
   return (
@@ -317,17 +275,17 @@ export default function App() {
 
       <main className="main">
         {view === 'input' ? (
-          <div className="input-section">
+          <div className={`input-section${playIntro ? ' intro' : ''}`}>
             <div className="hero-text">
-              <h2 ref={titleRef}>
+              <h2>
                 Create haiku from<br /><span className="highlight">your favorite lyrics</span>
               </h2>
-              <p ref={taglineRef}>
+              <p>
                 Search for a song and we'll find lines with the perfect 5-7-5 syllable pattern
               </p>
             </div>
 
-            <div ref={inputRef}>
+            <div className="input-area">
               <LyricsInput
                 onSearch={handleSearch}
                 onRandomArtist={handleRandomArtist}

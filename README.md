@@ -19,7 +19,7 @@ Transform song lyrics into haiku poetry. Search for any song and generate a haik
 
 | Layer | Technology |
 |-------|------------|
-| Frontend | React 18, Vite, GSAP animations |
+| Frontend | React 18, Vite, CSS animations |
 | Styling | CSS, Tailwind (admin only) |
 | Backend | Cloudflare Pages Functions |
 | Database | Cloudflare D1 (SQLite) |

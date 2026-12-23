@@ -1,3 +1,6 @@
+/* Tailwind reset, shared by the site and the dashboard */
+@tailwind base;
+
 /* ===== CSS Variables ===== */
 :root {
   --bg-primary: #ffffff;
@@ -799,4 +802,21 @@ body {
     width: 48px;
     height: 48px;
   }
+}
+
+/* ===== Entrance Animation ===== */
+@media (prefers-reduced-motion: no-preference) {
+  .intro .hero-text h2,
+  .intro .hero-text p,
+  .intro .input-area {
+    animation: intro-rise 0.6s cubic-bezier(0.165, 0.84, 0.44, 1) backwards;
+  }
+
+  .intro .hero-text h2 { animation-duration: 0.8s; animation-delay: 0.2s; }
+  .intro .hero-text p { animation-delay: 0.6s; }
+  .intro .input-area { animation-delay: 0.9s; }
+}
+
+@keyframes intro-rise {
+  from { opacity: 0; transform: translateY(30px); }
 }
