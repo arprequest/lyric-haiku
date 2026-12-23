@@ -19,6 +19,10 @@ export default function AdminLogin({ onLogin }) {
 
       if (response.ok) {
         onLogin()
+      } else if (response.status === 429) {
+        setError('Too many attempts. Please try again in 15 minutes.')
+      } else if (response.status >= 500) {
+        setError('Login failed. Please try again.')
       } else {
         setError('Invalid password')
       }

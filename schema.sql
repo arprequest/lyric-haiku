@@ -23,3 +23,10 @@ CREATE TABLE IF NOT EXISTS events (
 
 -- Index for fetching events by type and date
 CREATE INDEX IF NOT EXISTS idx_events_type_date ON events(type, created_at DESC);
+
+-- Rate limit counters (also created on first use if missing)
+CREATE TABLE IF NOT EXISTS rate_limits (
+  key TEXT PRIMARY KEY,
+  count INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL
+);

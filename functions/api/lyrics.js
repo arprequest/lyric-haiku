@@ -1,3 +1,5 @@
+import { rateLimit } from '../../lib/rateLimit.js'
+
 // Only fetch Genius pages, so this can't be used as an open proxy
 function isGeniusUrl(value) {
   try {
@@ -26,6 +28,9 @@ export async function onRequest(context) {
       headers: { 'Content-Type': 'application/json' }
     })
   }
+
+  const limited = await rateLimit(context, 'lyrics')
+  if (limited) return limited
 
   try {
     // Fetch the Genius lyrics page

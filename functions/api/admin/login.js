@@ -1,9 +1,13 @@
 // POST /api/admin/login - Authenticate admin user
 
 import { createSessionToken, isAuthenticated, SESSION_SECONDS } from '../../../lib/adminAuth.js'
+import { rateLimit } from '../../../lib/rateLimit.js'
 
 export async function onRequestPost(context) {
   const { env, request } = context
+
+  const limited = await rateLimit(context, 'login')
+  if (limited) return limited
 
   try {
     const { password } = await request.json()

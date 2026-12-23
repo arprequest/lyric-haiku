@@ -116,6 +116,18 @@ CREATE TABLE IF NOT EXISTS events (
 CREATE INDEX IF NOT EXISTS idx_events_type_date ON events(type, created_at DESC);
 ```
 
+### Rate Limits
+
+Limits are per visitor and set in `lib/rateLimit.js`. The `rate_limits` table is created on first use.
+
+| Action | Limit |
+|--------|-------|
+| Admin login attempts | 10 per 15 minutes |
+| Saving haikus | 30 per 10 minutes |
+| Song searches | 60 per 10 minutes |
+| Lyrics fetches | 150 per 10 minutes |
+| Tracking events | 120 per 10 minutes |
+
 ## How It Works
 
 1. **Search** - User searches for a song, Genius API returns matches

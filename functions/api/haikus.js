@@ -1,6 +1,8 @@
 // GET /api/haikus - Fetch community haikus
 // POST /api/haikus - Save a new haiku
 
+import { rateLimit } from '../../lib/rateLimit.js'
+
 const isText = (value, max) =>
   typeof value === 'string' && value.trim().length > 0 && value.length <= max
 
@@ -43,6 +45,9 @@ export async function onRequestGet(context) {
 
 export async function onRequestPost(context) {
   const { env, request } = context
+
+  const limited = await rateLimit(context, 'save')
+  if (limited) return limited
 
   try {
     const body = await request.json()

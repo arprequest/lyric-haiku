@@ -15,6 +15,8 @@ const trackEvent = (type, data) => {
   }).catch(() => {}) // Ignore errors
 }
 
+const RATE_LIMIT_MESSAGE = 'You\'re going a bit fast! Please try again in a few minutes.'
+
 export default function App() {
   const [haikuResult, setHaikuResult] = useState(null)
   const [communityHaikus, setCommunityHaikus] = useState([])
@@ -138,6 +140,10 @@ export default function App() {
     try {
       const response = await fetch(`/api/search?q=${encodeURIComponent(query)}`)
 
+      if (response.status === 429) {
+        alert(RATE_LIMIT_MESSAGE)
+        return
+      }
       if (!response.ok) throw new Error('Search failed')
 
       const data = await response.json()
@@ -157,6 +163,10 @@ export default function App() {
     try {
       const response = await fetch(`/api/lyrics?url=${encodeURIComponent(song.url)}`)
 
+      if (response.status === 429) {
+        alert(RATE_LIMIT_MESSAGE)
+        return
+      }
       if (!response.ok) throw new Error('Failed to fetch lyrics')
 
       const data = await response.json()
@@ -195,6 +205,10 @@ export default function App() {
       // Search for songs by the artist
       const searchResponse = await fetch(`/api/search?q=${encodeURIComponent(artistName)}`)
 
+      if (searchResponse.status === 429) {
+        alert(RATE_LIMIT_MESSAGE)
+        return
+      }
       if (!searchResponse.ok) throw new Error('Search failed')
 
       const searchData = await searchResponse.json()
@@ -216,6 +230,7 @@ export default function App() {
       const maxAttempts = Math.min(10, shuffledSongs.length)
       let lastResult = null
       let lastSong = null
+      let rateLimited = false
 
       // Try up to maxAttempts songs looking for exact 5-7-5
       for (let attempt = 0; attempt < maxAttempts; attempt++) {
@@ -226,6 +241,10 @@ export default function App() {
         try {
           const lyricsResponse = await fetch(`/api/lyrics?url=${encodeURIComponent(randomSong.url)}`)
 
+          if (lyricsResponse.status === 429) {
+            rateLimited = true
+            break
+          }
           if (!lyricsResponse.ok) continue
 
           const lyricsData = await lyricsResponse.json()
@@ -265,6 +284,8 @@ export default function App() {
         saveHaikuToCommunity(lastResult)
         trackEvent('generate', { song: lastResult.song.title, artist: lastResult.song.artist, isExact: false, mode: 'random' })
         setView('result')
+      } else if (rateLimited) {
+        alert(RATE_LIMIT_MESSAGE)
       } else {
         alert('Could not generate a haiku from this artist\'s songs. Try a different artist.')
       }

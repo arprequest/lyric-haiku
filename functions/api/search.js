@@ -1,3 +1,5 @@
+import { rateLimit } from '../../lib/rateLimit.js'
+
 export async function onRequest(context) {
   const { request, env } = context
   const url = new URL(request.url)
@@ -18,6 +20,9 @@ export async function onRequest(context) {
       headers: { 'Content-Type': 'application/json' }
     })
   }
+
+  const limited = await rateLimit(context, 'search')
+  if (limited) return limited
 
   try {
     const response = await fetch(

@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createSessionToken, isAuthenticated, SESSION_SECONDS } from '../lib/adminAuth.js'
 import { matchArtists, slugifyArtist } from '../lib/artistSlug.js'
+import { sqliteD1 } from './sqliteD1.js'
 import { onRequestGet as stats } from '../functions/api/admin/stats.js'
 import { onRequestGet as analytics } from '../functions/api/admin/analytics.js'
 import { onRequestGet as session, onRequestPost as login } from '../functions/api/admin/login.js'
@@ -10,7 +11,7 @@ import { onRequest as lyrics } from '../functions/api/lyrics.js'
 import { onRequestGet as haikuPage } from '../functions/haiku/[id].js'
 import { onRequestGet as artistPage } from '../functions/artist/[slug].js'
 
-const env = { ADMIN_PASSWORD: 'correct horse' }
+const env = { ADMIN_PASSWORD: 'correct horse', DB: sqliteD1() }
 const withCookie = cookie => new Request('https://x/', { headers: { Cookie: cookie } })
 const post = body => new Request('https://x/', { method: 'POST', body: JSON.stringify(body) })
 
@@ -35,8 +36,8 @@ test('admin endpoints reject forged cookies', async () => {
 })
 
 test('login issues a session that works until it expires', async () => {
-  assert.equal((await login({ env, request: post({ password: 'wrong' }) })).status, 401)
-  const response = await login({ env, request: post({ password: env.ADMIN_PASSWORD }) })
+  assert.equal((await login({ env, waitUntil() {}, request: post({ password: 'wrong' }) })).status, 401)
+  const response = await login({ env, waitUntil() {}, request: post({ password: env.ADMIN_PASSWORD }) })
   const cookie = response.headers.get('Set-Cookie').split(';')[0]
   const request = withCookie(`other=1; ${cookie}`)
   assert.equal(await isAuthenticated(request, env), true)
@@ -66,7 +67,7 @@ test('pages keep stored text inside the JSON-LD block', async () => {
 
 test('saving a haiku validates its fields', async () => {
   const good = { id: crypto.randomUUID(), haiku: ['a', 'b', 'c'], song: { title: 't', artist: 'x' }, isExact: true }
-  const save = async body => (await saveHaiku({ env: { DB: fakeDB([]) }, request: post(body) })).status
+  const save = async body => (await saveHaiku({ env: { DB: sqliteD1() }, request: post(body), waitUntil() {} })).status
   assert.equal(await save(good), 200)
   assert.equal(await save({ ...good, song: null }), 200)
   assert.equal(await save({ ...good, id: '</loc>' }), 400)
@@ -77,7 +78,7 @@ test('saving a haiku validates its fields', async () => {
 test('lyrics only fetches Genius pages', async t => {
   const fetched = t.mock.method(globalThis, 'fetch', async () =>
     new Response('<div data-lyrics-container="true">hello there</div>'))
-  const get = async url => (await lyrics({ request: new Request(`https://x/?url=${encodeURIComponent(url)}`) })).status
+  const get = async url => (await lyrics({ env, waitUntil() {}, request: new Request(`https://x/?url=${encodeURIComponent(url)}`) })).status
   for (const url of ['https://example.com/', 'http://genius.com/a', 'https://genius.com.evil.com/', 'https://genius.com@evil.com/', 'nope']) {
     assert.equal(await get(url), 400)
   }
