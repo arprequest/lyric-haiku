@@ -1,5 +1,20 @@
 import { syllable } from 'syllable'
 
+// Words common in lyrics that the syllable library miscounts
+const FIXES = {
+  poem: 2, poems: 2, poet: 2, poets: 2, cruel: 2, evening: 2, evenings: 2,
+  goodbye: 2, goodbyes: 2, loneliness: 3, "it'll": 2, "that'll": 2,
+  everything: 3, "everything's": 3, everyone: 3, "everyone's": 3,
+  everybody: 4, "everybody's": 4, everyday: 3, everywhere: 3,
+}
+
+function countWord(word) {
+  if (Object.hasOwn(FIXES, word)) return FIXES[word]
+  // It also stumbles when -ing follows a vowel: going is go + ing, seeing is see + ing
+  const stem = word.match(/^(.*[aeiouy])ing$/) || word.match(/^(.*(?:y|ee)|be|(?:un|out|over)?(?:go|do))in'$/)
+  return stem ? syllable(stem[1]) + 1 : syllable(word)
+}
+
 /**
  * Count syllables in a line of text
  * @param {string} line - The text to count syllables in
@@ -17,7 +32,7 @@ export function countSyllables(line) {
 
   if (!cleaned) return 0
 
-  return syllable(cleaned)
+  return cleaned.split(' ').reduce((total, word) => total + countWord(word), 0)
 }
 
 /**

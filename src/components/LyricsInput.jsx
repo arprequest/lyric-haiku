@@ -1,77 +1,52 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 
-export default function LyricsInput({ onSearch, onRandomArtist, isSearching, isLoadingRandom }) {
-  const [searchQuery, setSearchQuery] = useState('')
-  const [artistName, setArtistName] = useState('')
-  const [activeTab, setActiveTab] = useState('search') // 'search' or 'random'
+export default function LyricsInput({ onSearch, onRandomArtist, isSearching, isLoadingRandom, busy }) {
+  const [query, setQuery] = useState('')
+  const [hint, setHint] = useState('')
+  const input = useRef(null)
 
-  const handleSearch = (e) => {
+  const handleSubmit = (e) => {
     e.preventDefault()
-    if (searchQuery.trim()) {
-      onSearch(searchQuery)
-    }
+    if (query.trim()) {
+      setHint('')
+      onSearch(query)
+    } else input.current.focus()
   }
 
-  const handleRandomArtist = (e) => {
-    e.preventDefault()
-    if (artistName.trim()) {
-      onRandomArtist(artistName)
+  const handleSurprise = () => {
+    if (query.trim()) {
+      setHint('')
+      onRandomArtist(query.trim())
+    } else {
+      setHint('Type an artist first, and we’ll pick one of their songs.')
+      input.current.focus()
     }
   }
 
   return (
-    <div className="lyrics-input">
-      <div className="tabs">
-        <button
-          className={`tab ${activeTab === 'search' ? 'active' : ''}`}
-          onClick={() => setActiveTab('search')}
-        >
-          Search Song
+    <>
+      <form onSubmit={handleSubmit} data-veil role="search">
+        <label htmlFor="q">
+          Song or artist
+          <input
+            id="q"
+            ref={input}
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Try “Dreams”"
+            autoComplete="off"
+            enterKeyHint="search"
+          />
+        </label>
+        <button type="submit" className="ink" disabled={busy}>
+          {isSearching ? 'Finding songs…' : 'Find songs'}
         </button>
-        <button
-          className={`tab ${activeTab === 'random' ? 'active' : ''}`}
-          onClick={() => setActiveTab('random')}
-        >
-          Surprise Me
-        </button>
-      </div>
-
-      {activeTab === 'search' && (
-        <form onSubmit={handleSearch} className="search-form">
-          <div className="search-input-wrapper">
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search for a song or artist..."
-              className="search-input"
-            />
-            <button type="submit" className="btn btn-primary" disabled={!searchQuery.trim() || isSearching}>
-              {isSearching ? 'Searching...' : 'Search'}
-            </button>
-          </div>
-        </form>
-      )}
-
-      {activeTab === 'random' && (
-        <form onSubmit={handleRandomArtist} className="random-form">
-          <div className="search-input-wrapper">
-            <input
-              type="text"
-              value={artistName}
-              onChange={(e) => setArtistName(e.target.value)}
-              placeholder="Enter an artist name..."
-              className="search-input"
-            />
-            <button type="submit" className="btn btn-primary" disabled={!artistName.trim() || isLoadingRandom}>
-              {isLoadingRandom ? 'Finding...' : 'Surprise Me'}
-            </button>
-          </div>
-          <p className="hint">
-            We'll pick a random song from this artist and create a haiku
-          </p>
-        </form>
-      )}
-    </div>
+      </form>
+      <button type="button" className="plain" onClick={handleSurprise} disabled={busy} data-veil>
+        {isLoadingRandom ? 'Choosing a song…' : 'Or surprise me with any song by this artist'}
+      </button>
+      {hint && <p className="said" role="status">{hint}</p>}
+    </>
   )
 }

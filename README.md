@@ -11,8 +11,9 @@ Transform song lyrics into haiku poetry. Search for any song and generate a haik
 - **Smart Matching** - Falls back to closest match when exact 5-7-5 isn't available
 - **Duplicate Prevention** - Ensures all three lines are unique (no repeated chorus lines)
 - **Random Artist Mode** - Generate a random haiku from your favorite artist
-- **Community Haikus** - See haikus created by other users as floating bubbles
-- **Share** - Copy or share your haiku to Twitter/X
+- **Community Haikus** - See haikus created by other users, hanging from a flowering branch
+- **Painted Trees** - Each song grows one of three painted cherry trees, with a large blossom for every syllable
+- **Share** - Copy or share your haiku, with a painted share picture
 - **Admin Dashboard** - Analytics and stats at `/admin`
 
 ## Tech Stack
@@ -20,7 +21,7 @@ Transform song lyrics into haiku poetry. Search for any song and generate a haik
 | Layer | Technology |
 |-------|------------|
 | Frontend | React 18, Vite, CSS animations |
-| Styling | CSS, Tailwind (admin only) |
+| Styling | CSS (`public/site.css`), Tailwind (admin only) |
 | Backend | Cloudflare Pages Functions |
 | Database | Cloudflare D1 (SQLite) |
 | Lyrics | Genius API |
@@ -31,13 +32,14 @@ Transform song lyrics into haiku poetry. Search for any song and generate a haik
 ```
 ├── src/
 │   ├── App.jsx              # Main app component
-│   ├── App.css              # Global styles
+│   ├── App.css              # Style reset shared with the dashboard
 │   ├── main.jsx             # Entry point with routing
 │   ├── components/
 │   │   ├── LyricsInput.jsx  # Search input & random artist
 │   │   ├── SearchResults.jsx # Song search results
 │   │   ├── HaikuDisplay.jsx # Generated haiku view
-│   │   └── HaikuBubbles.jsx # Floating community haikus
+│   │   ├── HaikuStrips.jsx  # Community haikus on the branch
+│   │   └── Painting.jsx     # Loads the painting code after the page
 │   ├── utils/
 │   │   ├── haikuGenerator.js    # Haiku generation algorithm
 │   │   └── syllableCounter.js   # Syllable counting
@@ -45,7 +47,14 @@ Transform song lyrics into haiku poetry. Search for any song and generate a haik
 │       ├── AdminApp.jsx     # Dashboard with Tremor charts
 │       ├── AdminLogin.jsx   # Password login
 │       └── admin.css        # Admin styles
+├── public/
+│   ├── site.css             # Styles for the site and the haiku/artist pages
+│   └── art/                 # Painting code and generated artwork
+├── art/                     # Original paintings and the scripts that prepare them
+├── lib/page.js              # HTML frame for the haiku and artist pages
 ├── functions/
+│   ├── haiku/, artist/      # Server-rendered pages
+│   ├── og/                  # Share pictures
 │   └── api/
 │       ├── search.js        # Genius song search
 │       ├── lyrics.js        # Lyrics fetcher
@@ -71,6 +80,17 @@ npm run dev
 # Build for production
 npm run build
 ```
+
+## Artwork
+
+The paintings are in `art/source`. To change or sharpen one, replace its PNG (any size, 16:9) and run:
+
+```bash
+python3 art/prepare.py   # needs Pillow and numpy
+node art/cards.mjs       # needs Playwright
+```
+
+Share pictures are cached for a year, so also raise `v` in `functions/haiku/[id].js`.
 
 ## Deployment
 

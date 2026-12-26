@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react'
 import LyricsInput from './components/LyricsInput'
 import HaikuDisplay from './components/HaikuDisplay'
-import HaikuBubbles from './components/HaikuBubbles'
+import HaikuStrips from './components/HaikuStrips'
 import SearchResults from './components/SearchResults'
+import { usePainting } from './components/Painting'
 import { generateHaiku, generateClosestHaiku } from './utils/haikuGenerator'
 
 // Track event (fire and forget)
@@ -23,9 +24,8 @@ export default function App() {
   const [isSearching, setIsSearching] = useState(false)
   const [isLoadingLyrics, setIsLoadingLyrics] = useState(false)
   const [isLoadingRandom, setIsLoadingRandom] = useState(false)
-  const [selectedSong, setSelectedSong] = useState(null)
   const [view, setView] = useState('input') // 'input' or 'result'
-  const [playIntro, setPlayIntro] = useState(true) // entrance animation, first visit only
+  const [notice, setNotice] = useState(null) // a problem to tell the visitor about
 
   // Fetch community haikus on mount
   useEffect(() => {
@@ -72,23 +72,9 @@ export default function App() {
     }
   }
 
-  // Handle bubble click - show that haiku
-  const handleSelectFromHistory = (historyItem) => {
-    setHaikuResult({
-      haiku: historyItem.haiku,
-      song: historyItem.song,
-      isExact: historyItem.isExact,
-      lines: historyItem.haiku.map((line, i) => ({
-        original: line,
-        syllables: [5, 7, 5][i]
-      })),
-      success: true
-    })
-    setView('result')
-  }
-
   const handleSearch = async (query) => {
     setIsSearching(true)
+    setNotice(null)
     setSearchResults([])
 
     // Track search event
@@ -98,16 +84,17 @@ export default function App() {
       const response = await fetch(`/api/search?q=${encodeURIComponent(query)}`)
 
       if (response.status === 429) {
-        alert(RATE_LIMIT_MESSAGE)
+        setNotice(RATE_LIMIT_MESSAGE)
         return
       }
       if (!response.ok) throw new Error('Search failed')
 
       const data = await response.json()
       setSearchResults(data.songs || [])
+      if (!data.songs?.length) setNotice('No songs found. Check the spelling, or try the artist’s name.')
     } catch (error) {
       console.error('Search error:', error)
-      alert('Search failed. Please try again.')
+      setNotice('The search didn’t work. Please try again.')
     } finally {
       setIsSearching(false)
     }
@@ -115,13 +102,13 @@ export default function App() {
 
   const handleSelectSong = async (song) => {
     setIsLoadingLyrics(true)
-    setSelectedSong(song)
+    setNotice(`Reading the lyrics to ${song.title}…`)
 
     try {
       const response = await fetch(`/api/lyrics?url=${encodeURIComponent(song.url)}`)
 
       if (response.status === 429) {
-        alert(RATE_LIMIT_MESSAGE)
+        setNotice(RATE_LIMIT_MESSAGE)
         return
       }
       if (!response.ok) throw new Error('Failed to fetch lyrics')
@@ -140,6 +127,11 @@ export default function App() {
         result = generateClosestHaiku(data.lyrics)
       }
 
+      if (!result.success) {
+        setNotice('Those lyrics don’t have three lines that fit. Try a different song.')
+        return
+      }
+
       const fullResult = { ...result, song, id: crypto.randomUUID() }
       setHaikuResult(fullResult)
       saveHaikuToCommunity(fullResult)
@@ -148,8 +140,7 @@ export default function App() {
     } catch (error) {
       console.error('Lyrics error:', error)
       trackEvent('error', { type: 'lyrics_fetch', song: song.title })
-      alert('Could not fetch lyrics. Opening Genius page instead.')
-      window.open(song.url, '_blank')
+      setNotice(<>We couldn’t read those lyrics. Try another song, or <a href={song.url} target="_blank" rel="noopener noreferrer">read them on Genius</a>.</>)
     } finally {
       setIsLoadingLyrics(false)
     }
@@ -157,13 +148,15 @@ export default function App() {
 
   const handleRandomArtist = async (artistName) => {
     setIsLoadingRandom(true)
+    setSearchResults([])
+    setNotice(null)
 
     try {
       // Search for songs by the artist
       const searchResponse = await fetch(`/api/search?q=${encodeURIComponent(artistName)}`)
 
       if (searchResponse.status === 429) {
-        alert(RATE_LIMIT_MESSAGE)
+        setNotice(RATE_LIMIT_MESSAGE)
         return
       }
       if (!searchResponse.ok) throw new Error('Search failed')
@@ -177,7 +170,7 @@ export default function App() {
       )
 
       if (artistSongs.length === 0) {
-        alert(`No songs found for "${artistName}". Try a different artist.`)
+        setNotice(`No songs found by “${artistName}”. Try a different artist.`)
         return
       }
 
@@ -193,7 +186,6 @@ export default function App() {
       for (let attempt = 0; attempt < maxAttempts; attempt++) {
         const randomSong = shuffledSongs[attempt]
         lastSong = randomSong
-        setSelectedSong(randomSong)
 
         try {
           const lyricsResponse = await fetch(`/api/lyrics?url=${encodeURIComponent(randomSong.url)}`)
@@ -242,13 +234,13 @@ export default function App() {
         trackEvent('generate', { song: lastResult.song.title, artist: lastResult.song.artist, isExact: false, mode: 'random' })
         setView('result')
       } else if (rateLimited) {
-        alert(RATE_LIMIT_MESSAGE)
+        setNotice(RATE_LIMIT_MESSAGE)
       } else {
-        alert('Could not generate a haiku from this artist\'s songs. Try a different artist.')
+        setNotice('None of the songs we tried had lines that fit. Try again, or try a different artist.')
       }
     } catch (error) {
       console.error('Random artist error:', error)
-      alert('Could not find a song. Please try again or use a different artist.')
+      setNotice('We couldn’t find a song. Please try again, or use a different artist.')
     } finally {
       setIsLoadingRandom(false)
     }
@@ -257,61 +249,60 @@ export default function App() {
   const handleReset = () => {
     setHaikuResult(null)
     setSearchResults([])
-    setSelectedSong(null)
     setView('input')
-    setPlayIntro(false)
+    setNotice(null)
+    window.scrollTo(0, 0)
   }
 
-  return (
-    <div className="app">
-      <HaikuBubbles history={communityHaikus} onSelectHaiku={handleSelectFromHistory} />
+  const busy = isSearching || isLoadingLyrics || isLoadingRandom
 
-      <header className="header">
-        <h1 className="logo" onClick={handleReset} style={{ cursor: 'pointer' }}>
-          <span className="logo-accent">Lyric</span> Haiku
-        </h1>
-        <p className="tagline">Transform songs into poetry</p>
+  return (
+    <div className="lh">
+      <header className="top gutter">
+        <a className="mark" href="/" onClick={(e) => { e.preventDefault(); handleReset() }}>
+          <img src="/logo.svg" alt="" width="45" height="52" />Lyric Haiku
+        </a>
       </header>
 
-      <main className="main">
-        {view === 'input' ? (
-          <div className={`input-section${playIntro ? ' intro' : ''}`}>
-            <div className="hero-text">
-              <h2>
-                Create haiku from<br /><span className="highlight">your favorite lyrics</span>
-              </h2>
-              <p>
-                Search for a song and we'll find lines with the perfect 5-7-5 syllable pattern
-              </p>
-            </div>
+      {view === 'result' ? (
+        <HaikuDisplay result={haikuResult} onReset={handleReset} />
+      ) : (
+        <main className="home">
+          <Hero>
+            <h1>There’s a haiku hiding in every song</h1>
+            <p className="lead" data-veil>
+              Pick a song. We’ll find three lines of five, seven and five syllables, and watch them bloom.
+            </p>
+            <LyricsInput
+              onSearch={handleSearch}
+              onRandomArtist={handleRandomArtist}
+              isSearching={isSearching}
+              isLoadingRandom={isLoadingRandom}
+              busy={busy}
+            />
+            <p className="said" role="status">{notice}</p>
+            <SearchResults results={searchResults} onSelectSong={handleSelectSong} busy={busy} />
+          </Hero>
+          <HaikuStrips history={communityHaikus} />
+        </main>
+      )}
 
-            <div className="input-area">
-              <LyricsInput
-                onSearch={handleSearch}
-                onRandomArtist={handleRandomArtist}
-                isSearching={isSearching}
-                isLoadingRandom={isLoadingRandom}
-              />
-
-              <SearchResults
-                results={searchResults}
-                onSelectSong={handleSelectSong}
-                isLoading={isSearching}
-                isLoadingLyrics={isLoadingLyrics}
-                selectedSong={selectedSong}
-              />
-            </div>
-          </div>
-        ) : (
-          <HaikuDisplay result={haikuResult} onReset={handleReset} />
-        )}
-      </main>
-
-      <footer className="footer">
-        <p className="footer-note">
-          When a song doesn't have lines that land on exactly 5, 7, and 5 syllables, we pick the closest ones — so not every haiku is perfect, but every word is real.
+      <footer className="gutter">
+        <p>
+          Some songs don’t have lines that land on exactly 5, 7 and 5. When that happens we pick the closest, so not every haiku is perfect, but every word is real.
         </p>
       </footer>
     </div>
+  )
+}
+
+function Hero({ children }) {
+  const [stage] = usePainting(({ paintTree }, element) => paintTree(element, {
+    seed: 'home-3', tree: 1, pace: { open: [.8, 1, 1.2], lush: 1.15 },
+  }), [])
+  return (
+    <section className="stage" ref={stage}>
+      <div className="copy gutter">{children}</div>
+    </section>
   )
 }

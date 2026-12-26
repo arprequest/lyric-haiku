@@ -29,3 +29,6 @@ npm-debug.log*
 
 
 __pycache__/
+
+# Local Cloudflare test server
+.wrangler

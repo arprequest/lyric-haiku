@@ -1,5 +1,5 @@
 // GET /og/[id] — Dynamic OG image for haiku permalink pages
-// Returns a 1200×630 PNG card suitable for Twitter/X, Facebook, iMessage, etc.
+// Returns a 1200×630 JPEG card suitable for Twitter/X, Facebook, iMessage, etc.
 //
 // CF Pages Functions block dynamic WASM compilation (compileStreaming/instantiateStreaming
 // are unavailable; compile/instantiate from buffer are blocked). Static WASM imports
@@ -8,19 +8,19 @@
 
 import satori, { init as initSatori } from 'satori/standalone'
 import { Resvg, initWasm } from '@resvg/resvg-wasm'
+import jpeg from 'jpeg-js'
 import layoutModule from '../../node_modules/satori/layout.wasm'
 import resvgModule from '../../node_modules/@resvg/resvg-wasm/index_bg.wasm'
+import { cardFor, songSeed } from '../../public/art/seed.js'
 
-const FONT_BASE = 'https://fonts.gstatic.com/s/inter/v20/'
 const FONTS = [
-  { file: 'UcCO3FwrK3iLTeHuS_nVMrMxCp50SjIw2boKoduKmMEVuLyfMZg.ttf', weight: 400, style: 'normal' },
-  { file: 'UcCO3FwrK3iLTeHuS_nVMrMxCp50SjIw2boKoduKmMEVuFuYMZg.ttf', weight: 700, style: 'normal' },
-  { file: 'UcCM3FwrK3iLTcvneQg7Ca725JhhKnNqk4j1ebLhAm8SrXTc2dthjQ.ttf', weight: 400, style: 'italic' },
+  { name: 'Yuji Syuku', file: '/fonts/yuji-syuku.ttf', weight: 400, style: 'normal' },
+  { name: 'Zen Kaku Gothic New', file: '/fonts/zen-kaku-500.ttf', weight: 500, style: 'normal' },
 ]
 
 // Module-level caches, reused within the same isolate lifetime
 let wasmReady = null
-const fontData = new Map()
+const files = new Map()
 
 // initWasm() throws if called twice, so requests that arrive together on a
 // cold isolate must share one initialization.
@@ -29,15 +29,15 @@ function initEngines() {
   return wasmReady
 }
 
-// Cache the finished data, not the promise: Workers don't allow one request to
-// wait on another request's fetch.
-async function loadFont({ file, weight, style }) {
-  if (!fontData.has(file)) {
-    const response = await fetch(FONT_BASE + file)
-    if (!response.ok) throw new Error(`Font request failed: ${response.status}`)
-    fontData.set(file, await response.arrayBuffer())
+// Fonts and paintings are the site's own static files. Cache the finished data,
+// not the promise: Workers don't allow one request to wait on another's fetch.
+async function loadFile(context, path) {
+  if (!files.has(path)) {
+    const response = await context.env.ASSETS.fetch(new URL(path, context.request.url))
+    if (!response.ok) throw new Error(`${path} request failed: ${response.status}`)
+    files.set(path, await response.arrayBuffer())
   }
-  return { name: 'Inter', data: fontData.get(file), weight, style }
+  return files.get(path)
 }
 
 export async function onRequestGet(context) {
@@ -53,25 +53,32 @@ export async function onRequestGet(context) {
 
     if (!row) return new Response('Not found', { status: 404 })
 
-    const [fonts] = await Promise.all([Promise.all(FONTS.map(loadFont)), initEngines()])
-
     const haiku = [row.line1, row.line2, row.line3]
     const songLine = row.song_title
-      ? `${row.song_title}  ·  ${row.song_artist}`
+      ? `${row.song_title}, ${row.song_artist}`
       : null
+    const painting = `/art/cards/${cardFor(songSeed(row.song_title, row.song_artist))}.jpg`
 
-    const svg = await satori(card(haiku, songLine), {
+    const [background, logo, fontData] = await Promise.all([
+      loadFile(context, painting),
+      loadFile(context, '/logo.svg'),
+      Promise.all(FONTS.map(font => loadFile(context, font.file))),
+      initEngines(),
+    ])
+
+    const svg = await satori(card(haiku, songLine, dataUri('image/jpeg', background), dataUri('image/svg+xml', logo)), {
       width: 1200,
       height: 630,
-      fonts,
+      fonts: FONTS.map(({ name, weight, style }, i) => ({ name, weight, style, data: fontData[i] })),
     })
 
     const resvg = new Resvg(svg, { fitTo: { mode: 'width', value: 1200 } })
-    const png = resvg.render().asPng()
+    // A painting as PNG is about 850 KB, too heavy for some chat apps' previews
+    const { data } = jpeg.encode({ data: resvg.render().pixels, width: 1200, height: 630 }, 84)
 
-    const response = new Response(png, {
+    const response = new Response(data, {
       headers: {
-        'Content-Type': 'image/png',
+        'Content-Type': 'image/jpeg',
         'Cache-Control': 'public, max-age=31536000, immutable',
       },
     })
@@ -92,160 +99,33 @@ export async function onRequestGet(context) {
 
 // ── Card layout ──────────────────────────────────────────────────────────────
 
-function card(haiku, songLine) {
-  return {
-    type: 'div',
-    props: {
-      style: {
-        display: 'flex',
-        flexDirection: 'column',
-        boxSizing: 'border-box',
-        width: '1200px',
-        height: '630px',
-        background: 'linear-gradient(135deg, #0d0d1a 0%, #141428 50%, #0d0d1a 100%)',
-        padding: '64px 80px',
-        fontFamily: 'Inter',
-        position: 'relative',
-      },
-      children: [
+function dataUri(type, buffer) {
+  const bytes = new Uint8Array(buffer)
+  let text = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return `data:${type};base64,${btoa(text)}`
+}
 
-        // Top bar: brand left, subtle rule right
-        {
-          type: 'div',
-          props: {
-            style: {
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              marginBottom: '0px',
-            },
-            children: [
-              // Brand
-              {
-                type: 'div',
-                props: {
-                  style: {
-                    display: 'flex',
-                    alignItems: 'baseline',
-                    gap: '8px',
-                  },
-                  children: [
-                    {
-                      type: 'span',
-                      props: {
-                        style: {
-                          fontSize: '22px',
-                          fontWeight: 700,
-                          letterSpacing: '-0.02em',
-                          color: '#635bff',
-                        },
-                        children: 'Lyric',
-                      },
-                    },
-                    {
-                      type: 'span',
-                      props: {
-                        style: {
-                          fontSize: '22px',
-                          fontWeight: 700,
-                          letterSpacing: '-0.02em',
-                          color: 'rgba(255,255,255,0.9)',
-                        },
-                        children: 'Haiku',
-                      },
-                    },
-                  ],
-                },
-              },
-              // URL
-              {
-                type: 'span',
-                props: {
-                  style: {
-                    fontSize: '15px',
-                    color: 'rgba(255,255,255,0.25)',
-                    letterSpacing: '0.04em',
-                  },
-                  children: 'lyric-haiku.com',
-                },
-              },
-            ],
-          },
-        },
+const box = (style, children) => ({ type: 'div', props: { style: { display: 'flex', ...style }, children } })
+const image = (src, width, height, style) => ({ type: 'img', props: { src, width, height, style } })
 
-        // Spacer
-        { type: 'div', props: { style: { flex: 1 }, children: '' } },
+function card(haiku, songLine, background, logo) {
+  // The poem has the left of the picture to itself, down to the hills
+  const longest = Math.max(...haiku.map(line => line.length))
+  const fontSize = longest > 60 ? 28 : longest > 44 ? 32 : longest > 34 ? 36 : longest > 24 ? 42 : 52
+  const lines = haiku.map(line => box({ marginBottom: `${Math.round(fontSize * (longest > 34 ? .3 : .5))}px`, textWrap: 'balance' }, line))
 
-        // Haiku lines
-        {
-          type: 'div',
-          props: {
-            style: {
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '20px',
-              marginBottom: songLine ? '52px' : '0px',
-            },
-            children: haiku.map((line, i) => ({
-              type: 'div',
-              props: {
-                style: {
-                  fontSize: haiku.some(l => l.length > 40) ? '38px' : '44px',
-                  fontWeight: 400,
-                  fontStyle: 'italic',
-                  color: i === 1
-                    ? 'rgba(255,255,255,1)'
-                    : 'rgba(255,255,255,0.75)',
-                  letterSpacing: '-0.01em',
-                  lineHeight: '1.25',
-                },
-                children: line,
-              },
-            })),
-          },
-        },
-
-        // Song credit
-        songLine
-          ? {
-              type: 'div',
-              props: {
-                style: {
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '12px',
-                },
-                children: [
-                  {
-                    type: 'div',
-                    props: {
-                      style: {
-                        width: '32px',
-                        height: '2px',
-                        background: '#635bff',
-                        borderRadius: '1px',
-                        flexShrink: 0,
-                      },
-                      children: '',
-                    },
-                  },
-                  {
-                    type: 'span',
-                    props: {
-                      style: {
-                        fontSize: '18px',
-                        color: 'rgba(255,255,255,0.45)',
-                        letterSpacing: '0.01em',
-                      },
-                      children: songLine,
-                    },
-                  },
-                ],
-              },
-            }
-          : { type: 'div', props: { style: {}, children: '' } },
-
-      ],
-    },
-  }
+  return box({ width: '1200px', height: '630px', position: 'relative', color: '#37413f' }, [
+    image(background, 1200, 630, { position: 'absolute', top: 0, left: 0 }),
+    box({ position: 'absolute', left: '72px', top: '60px', width: '510px', flexDirection: 'column' }, [
+      box({ flexDirection: 'column', fontFamily: 'Yuji Syuku', fontSize: `${fontSize}px`, lineHeight: 1.16, letterSpacing: '-0.05em' }, lines),
+      ...(songLine
+        ? [box({ marginTop: '8px', fontFamily: 'Zen Kaku Gothic New', fontSize: '23px', lineHeight: 1.3, color: '#56625e' }, songLine)]
+        : []),
+    ]),
+    box({ position: 'absolute', left: '72px', top: '510px', alignItems: 'center', fontFamily: 'Yuji Syuku', fontSize: '31px', letterSpacing: '-0.04em' }, [
+      image(logo, 62, 72, { marginRight: '16px' }),
+      'Lyric Haiku',
+    ]),
+  ])
 }
