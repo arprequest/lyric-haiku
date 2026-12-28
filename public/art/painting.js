@@ -207,7 +207,8 @@ export function paintTree(stage, { seed, counts = [5, 7, 5], tree = treeFor(seed
   const end = Math.max(...plan.flowers.map(b => b.at)) + OPEN
   let frame, art, stopped = false, visible = true
 
-  function run(finished) {
+  // With reduced motion the tree is simply there, unless the visitor asks to see it bloom.
+  function run(finished, asked) {
     cancelAnimationFrame(frame)
     const small = phone()
     const { c: ink, w, h, scale } = fit(base), { c: air } = fit(live)
@@ -234,12 +235,13 @@ export function paintTree(stage, { seed, counts = [5, 7, 5], tree = treeFor(seed
     }))
     const floor = small ? at.tree.y + H * at.tree.s : h - 10
 
-    if (finished || still) {
+    const quiet = still && !asked
+    if (finished || quiet) {
       plan.washes.forEach(b => drawWash(ink, art, b, 1, at.tree))
       drawPage(ink, art.tree, at.tree)
       plan.flowers.forEach(b => drawFlower(ink, art, b, 1, at.tree))
     }
-    if (still) return
+    if (quiet) return
     let settled = finished, planted = finished
     let uncover = finished ? null : brush(art)
     const open = canvas(w, h, finished ? .01 : scale)
@@ -293,7 +295,13 @@ export function paintTree(stage, { seed, counts = [5, 7, 5], tree = treeFor(seed
         }
         if (k > 0) drawFlower(air, art, b, Math.min(1, k), at.tree)
       }
-      if (t >= end && planted && !closed.size) { settled = true }
+      if (t >= end && planted && !closed.size) {
+        settled = true
+        if (still) { // no endless petals
+          cancelAnimationFrame(frame)
+          air.clearRect(0, 0, w, h)
+        }
+      }
     }
     frame = requestAnimationFrame(step)
   }
@@ -319,7 +327,7 @@ export function paintTree(stage, { seed, counts = [5, 7, 5], tree = treeFor(seed
   }, () => {}) // no artwork: the words are still there
 
   return {
-    replay: () => art && run(false),
+    replay: () => art && run(false, true),
     stop() {
       stopped = true
       cancelAnimationFrame(frame)

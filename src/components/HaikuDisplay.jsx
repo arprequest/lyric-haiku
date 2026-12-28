@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { usePainting } from './Painting'
 
-const isStill = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
-
 async function copyText(text) {
   if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(text)
   // Older browsers
@@ -57,9 +55,7 @@ export default function HaikuDisplay({ result, onReset }) {
           </p>
           <div className="acts" data-veil>
             <button className="ink" onClick={handleCopy}>Copy haiku</button>
-            {!isStill() && (
-              <button className="plain" onClick={() => { window.scrollTo(0, 0); painting.current?.replay() }}>Bloom again</button>
-            )}
+            <button className="plain" onClick={() => { window.scrollTo(0, 0); painting.current?.replay() }}>Bloom again</button>
             <button className="plain" onClick={onReset}>Try another song</button>
           </div>
           <p className="said" role="status">{said}</p>

@@ -5,7 +5,7 @@ for (const stage of document.querySelectorAll('[data-seed]')) {
   const painting = paintTree(stage, { seed: stage.dataset.seed, counts: stage.dataset.counts.split(',').map(Number), foot: 462 })
   const again = stage.querySelector('[data-again]')
   if (again) {
-    again.hidden = matchMedia('(prefers-reduced-motion: reduce)').matches
+    again.hidden = false
     again.onclick = () => { scrollTo({ top: 0 }); painting.replay() }
   }
 }
